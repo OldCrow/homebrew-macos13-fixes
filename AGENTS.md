@@ -240,6 +240,10 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   unconditionally by core on macOS; configure does not probe, and `ceval_macros.h` hard-errors
   because Apple Clang 15 lacks `__attribute__((preserve_none))` (LLVM 19+). Fix: gate the flag on
   `DevelopmentTools.clang_build_version >= 1700` in the override (python@3.15).
+- **Core re-adds a retired python@3.x as a library build dep**: multi-interpreter library
+  formulas (pydantic) depend on every supported `python@3.x`, so a retired override's core
+  formula comes back as a transitive from-source build. Prefer overriding the small consumer
+  (drop the dependency) over reinstating a full CPython override nothing else uses.
 - **Tap-relative `file` patch under the JSON API**: `patch do; file "Patches/..."; end` resolves
   against the loading tap, which the API-loaded formula lacks ("Patch file does not exist").
   Fix: pinned, sha256-verified `url` to the same file in homebrew-core (gcc, python@3.x).
@@ -349,6 +353,17 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   tap-relative path, which fails under the JSON API.
 - **Fix**: gate the flag on `DevelopmentTools.clang_build_version >= 1700`; fetch the patch by
   pinned URL. Re-copy the core formula on every bump (`brew cat homebrew/core/python@3.15`).
+
+### pydantic.rb
+- **Problem**: core 2.14.2 lists `python@3.14` beside `python@3.15` as a build/test dependency
+  so its bottles carry both interpreters. No Ventura bottle for python@3.14 exists, so core's
+  python@3.14 builds from source and dies in the PGO step (the `--with-tail-call-interp` failure
+  above). The tap's python@3.14 override was retired on 2026-10-25; nothing here consumes a
+  3.14 build of pydantic.
+- **Fix**: drop the `python@3.14` dependency; `pythons` derives the interpreter loop from
+  `deps`, so install/test blocks are untouched. Re-copy the core formula on every bump
+  (`brew cat homebrew/core/pydantic`) and re-remove the line. Retire once core drops
+  python@3.14 from pydantic.
 
 ### simdutf.rb
 - **Problem**: node 26.10.0 builds V8 against the shared simdutf and calls its atomic base64 API.
