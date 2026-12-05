@@ -44,6 +44,12 @@ python@3.15) that the override must follow *before* its dependents are upgraded,
 build against the wrong keg. An override must never lag core (see the `r`/gcc realpath failure under
 Known Patterns); 9 of 13 lagged on 2026-10-24 while `brew outdated` showed the tap as clean.
 
+## Branches and Merging
+
+Formula, CI and `style_exceptions/` changes take a branch and a pull request; documentation goes
+straight to `main`. Merge with a merge commit (`gh pr merge --merge --delete-branch`): squash and
+rebase both rewrite the commits and drop their signatures.
+
 ## Build Commands
 
 ```bash
