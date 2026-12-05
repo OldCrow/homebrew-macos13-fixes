@@ -347,12 +347,11 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   `__attribute__((__unused__))` form is always used.
 
 ### python@3.15.rb
-- **Problem**: core passes `--with-tail-call-interp` unconditionally on macOS; CPython does not
-  probe for it and `ceval_macros.h` hard-errors because Apple Clang 15 lacks
-  `__attribute__((preserve_none))` (LLVM 19+). Core also references its sysconfig patch by a
-  tap-relative path, which fails under the JSON API.
-- **Fix**: gate the flag on `DevelopmentTools.clang_build_version >= 1700`; fetch the patch by
-  pinned URL. Re-copy the core formula on every bump (`brew cat homebrew/core/python@3.15`).
+- **Problem**: core references its sysconfig patch by a tap-relative path, which fails under the
+  JSON API. (Core gates `--with-tail-call-interp` on Apple Clang >= 1700 itself since 3.15.2, so
+  the override no longer differs there.)
+- **Fix**: fetch the patch by pinned URL. Re-copy the core formula on every bump
+  (`brew cat homebrew/core/python@3.15`).
 
 ### pydantic.rb
 - **Problem**: core 2.14.2 lists `python@3.14` beside `python@3.15` as a build/test dependency
@@ -468,6 +467,13 @@ When core moved Qt to 6.11.2 while this tap still pinned qtmultimedia/qttools at
 configure and build succeeded in seconds with nothing to do, and only `cmake --install` failed
 with "empty installation". Any Qt-submodule override in this tap must be version-bumped in
 lockstep with core's Qt, or retired.
+
+A lagging **qtbase** fails loudly instead (2026-12-04, core 6.12.1 against tap 6.12.0):
+`brew upgrade qt` stops at the first module with `Could not find a configuration file for
+package "Qt6" that is compatible with requested version "6.12.1"`. The config is present but one
+patch version old. Bump the overrides (re-diff each against `brew cat homebrew/core/<name>`),
+then `brew upgrade` the tap qtbase, qtdeclarative and qtmultimedia in that order before
+`brew upgrade qt`.
 
 - **libheif** (removed at core 1.23.1): the override existed only to add a missing
   `typedef struct heif_bad_pixel` that broke C consumers (imagemagick's `heic.c`). Upstream
