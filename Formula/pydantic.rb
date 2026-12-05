@@ -1,34 +1,36 @@
 # Patched for macOS 13 (Ventura) / Apple Clang 15 compatibility.
 #
-# homebrew-core's pydantic 2.14.2 added `python@3.14` next to `python@3.15` as
-# a build/test dependency so its bottles ship the library for both interpreters.
-# No Ventura bottle exists for python@3.14, so it builds from source and dies in
-# the PGO step: core passes `--with-tail-call-interp` unconditionally on macOS
-# and Apple Clang 15 lacks `__attribute__((preserve_none))` (LLVM 19+). This
-# tap's python@3.14 override was retired on 2026-10-25 when every venv, pipx
-# install and Homebrew dependent moved to python@3.15; nothing here consumes a
-# 3.14 build of pydantic, so reinstating a full CPython override for one
-# library would reintroduce the keg for nothing.
+# homebrew-core's pydantic (since 2.14.2) lists `python@3.14` next to
+# `python@3.15` as a build/test dependency so its bottles ship the library for
+# both interpreters. No Ventura bottle exists for python@3.14, so core's
+# formula would pull in a from-source CPython 3.14 build (a long PGO build)
+# that nothing here uses: this tap's python@3.14 override was retired on
+# 2026-10-25 when every venv, pipx install and Homebrew dependent moved to
+# python@3.15. When this override was written that build also failed (core
+# passed `--with-tail-call-interp` unconditionally); core now gates the flag,
+# and whether core's python@3.14 builds here today is untested.
 #
 # Fix: drop the `python@3.14` dependency and build only against this tap's
-# python@3.15. The install and test blocks are unchanged: `pythons` derives the
-# interpreter list from `deps`, so removing the dependency removes the loop
-# iteration. Otherwise identical to homebrew-core (bottle block omitted; no
-# bottle applies here).
+# python@3.15. The install and test blocks are unchanged:
+# `python3_interpreters` derives the interpreter list from `deps`, so removing
+# the dependency removes the loop iteration. Otherwise identical to
+# homebrew-core (bottle block omitted; no bottle applies here).
+#
+# Bumped to 2.14.4 (2026-12-05) in lockstep with core.
 #
 # Keep in version lockstep with homebrew-core: re-copy the core formula
 # (`brew cat homebrew/core/pydantic`) on every bump and re-remove the
 # `python@3.14` line.
 #
 # Remove this formula once homebrew-core drops `python@3.14` from pydantic, or
-# once this machine has Apple Clang >= 17 (then core's python@3.14 builds).
+# once a python@3.14 keg is wanted here again.
 class Pydantic < Formula
   include Language::Python::Virtualenv
 
   desc "Data validation using Python type hints"
   homepage "https://pydantic.dev/docs/validation"
-  url "https://files.pythonhosted.org/packages/9f/d5/b4867fa7c7f04c34997d7d8aad744f64d210bb99d67cf18bf3fb1eea1aed/pydantic-2.14.2.tar.gz"
-  sha256 "fb7b2db6cefe8414dd612edeede49c4c433acb0432b0f92b95024e45f66c505d"
+  url "https://files.pythonhosted.org/packages/8e/25/3ec212432a6031b65f043eaca9c820ddf87c0d0aa330023e64f79fcb5db6/pydantic-2.14.4.tar.gz"
+  sha256 "7c19f1d46f8accf55a4617a6116e1ade64840870f397b846a2c53fb9019414ba"
   license "MIT"
   version_scheme 1
   compatibility_version 1
@@ -37,20 +39,14 @@ class Pydantic < Formula
   depends_on "python@3.15" => [:build, :test]
   depends_on "rust" => :build
 
-  def pythons
-    deps.map(&:to_formula)
-        .select { |f| f.name.start_with?("python@") }
-        .map { |f| f.opt_libexec/"bin/python" }
-  end
-
   resource "annotated-types" do
     url "https://files.pythonhosted.org/packages/5f/56/a8120250d128bed162cd73c76d45f6ef9991f3e068f62a8ee060afa3104a/annotated_types-0.8.0.tar.gz"
     sha256 "13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7"
   end
 
   resource "pydantic-core" do
-    url "https://files.pythonhosted.org/packages/af/8e/23ec1021834e35041fbb2f10946141e6acdfd39379c45cc4d65a4e8a1d98/pydantic_core-2.50.2.tar.gz"
-    sha256 "1b0e8dc3932cf4e9ed5727570325cacc716b9409ffc794a221c0ccc72e8eb775"
+    url "https://files.pythonhosted.org/packages/fb/63/0ceb815a7762576027ce388544c573d440574f95afb1302a2496b96db548/pydantic_core-2.50.5.tar.gz"
+    sha256 "1e740886083ff95530d694e6a3f09ed914bcf92a496d16acd307c6c3484fc36d"
   end
 
   resource "typing-extensions" do
@@ -59,14 +55,14 @@ class Pydantic < Formula
   end
 
   resource "typing-inspection" do
-    url "https://files.pythonhosted.org/packages/a3/26/b09b8010994eccc3c09092e6b34058f36a460eea2d4c3e8b910c695975a0/typing_inspection-0.4.4.tar.gz"
-    sha256 "547274fa6b0a561ccf549cc9524b999a578e737d015d8709d021f9d0d13bea47"
+    url "https://files.pythonhosted.org/packages/ff/50/0195198eb1d75bab716bb0a813abea4cc394bfa17a92a189f021a34859af/typing_inspection-0.4.5.tar.gz"
+    sha256 "7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7"
   end
 
   allow_network_access! :build
 
   def install
-    pythons.each do |python3|
+    python3_interpreters.each do |python3|
       resources.each do |r|
         r.stage do
           build_isolation = r.name != "pydantic-core"
@@ -79,7 +75,7 @@ class Pydantic < Formula
   end
 
   test do
-    pythons.each do |python3|
+    python3_interpreters.each do |python3|
       system python3, "-c", <<~PYTHON
         from pydantic import BaseModel, ValidationError
 
