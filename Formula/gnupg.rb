@@ -10,8 +10,8 @@
 #                      compiled against nettle 3.x (libhogweed soversion 6)
 #                      but nettle 4.0 is now installed, which exports only
 #                      libhogweed.7.dylib.  gnutls must be rebuilt against
-#                      the current nettle to resolve this; see the companion
-#                      oldcrow/macos13-fixes/gnutls formula.
+#                      the current nettle to resolve this.  (The companion
+#                      gnutls override was retired at core 3.8.14.)
 #
 # The configure + make + make install sequence succeeds without errors.
 # Only the test harness is affected.  The fix is to skip `make check`.

@@ -1,5 +1,5 @@
 # Patched for macOS 13 (Ventura) / Apple Clang 15 compatibility.
-# Two independent compiler/stdlib issues prevent z3 5.3.1 from building:
+# Two independent compiler/stdlib issues prevent z3 5.x from building:
 #
 # 1. P0960R3 (parenthesized aggregate initialization) in obj_hashtable.h.
 #    z3 5.3.1 no longer does this inside obj_hashtable.h, but expr2var.cpp
@@ -31,17 +31,22 @@
 # llvm-ar through superenv ("CMAKE_CXX_COMPILER_AR-NOTFOUND"). Core does
 # not build Ventura, so it never sees this. This override keeps Apple Clang
 # 15 and drops that block; the two fixes above are all it needs.
-# 5.3.1 uses std::format in 10 files (was 29 call sites in 4.16.0), still
-# only with bare {} placeholders, so the polyfill is unchanged.
+# 5.4.2 uses std::format in 6 files (10 in 5.3.1), still only with bare {}
+# placeholders, so the polyfill is unchanged.
+#
+# Bumped to 5.4.2 (2026-12-05) in lockstep with core: the 5.3.1 fixes apply
+# unchanged and the build found no new P0960R3 site. Re-copy the core formula
+# on every bump, drop its `fails_with :clang` block and re-apply the install
+# block additions.
 #
 # Remove this formula once homebrew-core ships a fix or a Ventura bottle.
 class Z3 < Formula
   desc "High-performance theorem prover"
   homepage "https://github.com/Z3Prover/z3"
-  url "https://github.com/Z3Prover/z3/archive/refs/tags/z3-5.3.1.tar.gz"
-  sha256 "c007089dd8d92298d2a7d14105b14e8dddfbb540062ce471c3111e0741edd8da"
+  url "https://github.com/Z3Prover/z3/archive/refs/tags/z3-5.4.2.tar.gz"
+  sha256 "3b9192890bf758a46744061bb05222112b21d61c97c7966f31451d6c4c4c7c71"
   license "MIT"
-  compatibility_version 5
+  compatibility_version 6
   head "https://github.com/Z3Prover/z3.git", branch: "master"
 
   livecheck do

@@ -305,7 +305,7 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   `<vector>`, `<optional>`, `<concepts>`, `<cstdint>` etc. from other headers. Sources that relied
   on that fail with "no member named 'vector' in namespace 'std'" only on the `fails_with :clang`
   → Homebrew LLVM path, which is every C++20 formula on Ventura. Fix: backport the upstream
-  include additions (see ada-url.rb).
+  include additions (ada-url 4.0.0; override since retired).
 - **Tap override version lag breaks dependents in Ruby**: `Formula["name"]` in a dependent's
   `install` resolves to the *core* formula, so `.prefix` / `.prefix.realpath` points at a Cellar
   version that is not installed when this tap pins an older one (`Errno::ENOENT`, no build log
@@ -329,28 +329,12 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   `Errno::ENOENT ... /usr/local/Cellar/gcc/16.2.0` while the tap keg was still 16.1.0
   (2026-10-15). A version lag here breaks dependents at install time, not at build time.
 
-### ada-url.rb
-- **Problem**: ada 4.0.0's headers use `std::vector`, `std::optional` and `std::same_as` without
-  including `<vector>`, `<optional>`, `<concepts>`. core builds ada-url with Homebrew LLVM when
-  `clang_build_version <= 1500` (`fails_with :clang`), and LLVM 23's libc++ no longer includes
-  those transitively, so compilation fails in `url_pattern_regex.h`. Not Ventura-specific: any
-  libc++ 23 source build of 4.0.0 fails. Blocks `node` (ada-url is a dependency).
-- **Fix**: inline backport of ada-url/ada@d85b80412f11 (#1292, "Add missing includes of standard
-  library headers"): the commit's hunks for files that exist in 4.0.0, plus hand-ported includes
-  for the four files whose context moved. Retire when core moves past 4.0.0.
-
 ### gnupg.rb
 - **Problem**: `make check` fails on macOS 13 — `t-http-basic` SIGABRTs under the SIP sandbox
   (blocked outbound TLS) and `t-ldap-parse-uri` cannot load `libhogweed.6.dylib` after the
   nettle 3→4 soname bump.
-- **Fix**: skip `make check`; build/install are unaffected. Rebuild the companion `gnutls`
-  against current nettle to clear the dylib mismatch.
-
-### gnutls.rb
-- **Problem**: `CRAU_MAYBE_UNUSED` expands to the C23 `[[__maybe_unused__]]` on Apple Clang 15,
-  which rejects the stub definitions as conflicting redeclarations (12 errors).
-- **Fix**: inline patch moves the `__clang__` branch ahead of `__has_c_attribute` so the
-  `__attribute__((__unused__))` form is always used.
+- **Fix**: skip `make check`; build/install are unaffected. Rebuild `gnutls` (core formula since
+  3.8.14) against current nettle to clear the dylib mismatch.
 
 ### python@3.15.rb
 - **Problem**: core references its sysconfig patch by a tap-relative path, which fails under the
@@ -360,15 +344,16 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   (`brew cat homebrew/core/python@3.15`).
 
 ### pydantic.rb
-- **Problem**: core 2.14.2 lists `python@3.14` beside `python@3.15` as a build/test dependency
-  so its bottles carry both interpreters. No Ventura bottle for python@3.14 exists, so core's
-  python@3.14 builds from source and dies in the PGO step (the `--with-tail-call-interp` failure
-  above). The tap's python@3.14 override was retired on 2026-10-25; nothing here consumes a
-  3.14 build of pydantic.
-- **Fix**: drop the `python@3.14` dependency; `pythons` derives the interpreter loop from
-  `deps`, so install/test blocks are untouched. Re-copy the core formula on every bump
-  (`brew cat homebrew/core/pydantic`) and re-remove the line. Retire once core drops
-  python@3.14 from pydantic.
+- **Problem**: core (since 2.14.2) lists `python@3.14` beside `python@3.15` as a build/test
+  dependency so its bottles carry both interpreters. No Ventura bottle for python@3.14 exists, so
+  core's formula pulls in a from-source CPython 3.14 that nothing here uses (the tap's
+  python@3.14 override was retired on 2026-10-25). That build used to die on
+  `--with-tail-call-interp`; core now gates the flag, and whether core's python@3.14 builds here
+  is untested.
+- **Fix**: drop the `python@3.14` dependency; `python3_interpreters` derives the interpreter loop
+  from `deps`, so install/test blocks are untouched. Re-copy the core formula on every bump
+  (`brew cat homebrew/core/pydantic`) and re-remove the line. At 2.14.4 since 2026-12-05. Retire
+  once core drops python@3.14 from pydantic.
 
 ### simdutf.rb
 - **Problem**: node 26.10.0 builds V8 against the shared simdutf and calls its atomic base64 API.
@@ -379,6 +364,10 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   (it guards the calls by C++ version instead of `SIMDUTF_ATOMIC_REF`; simdutf/simdutf#1045).
 - **Fix**: same toolchain rule as node (`fails_with :clang` build 1699, `llvm` build dep). No
   source patch: with LLVM's libc++ the benchmark compiles unpatched.
+- **Lockstep**: at 9.5.1 since 2026-12-05. That bump moved the soname `libsimdutf.37` → `.39`
+  with no revision bump of node, merve or ada-url in core, so all three were reinstalled from
+  source (see "Override soversion bump strands source-built dependents"); node takes about 85
+  minutes here.
 
 ### qtbase.rb
 - **Problem**: Qt 6.12.0 requires macOS 14.4 (SDK 15, Xcode 16). homebrew-core passes
@@ -451,12 +440,27 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
 - **Retire when**: this machine leaves Apple Clang 15, or upstream stops capturing the binding.
 
 ### z3.rb
-- **Problem**: (1) P0960R3 parenthesized aggregate init in `obj_hashtable.h` is unsupported by
-  Apple Clang 15; (2) `std::format` is unavailable in the macOS 13 SDK libc++.
-- **Fix**: add explicit `key_data` constructors, and force-include a `std::format` polyfill that
-  avoids the SDK `<format>`.
+- **Problem**: (1) P0960R3 parenthesized aggregate init is unsupported by Apple Clang 15 (eight
+  sites in six files); (2) `std::format` is unavailable in the macOS 13 SDK libc++. Core's
+  `fails_with :clang` on Ventura selects Homebrew LLVM, which dies in z3's LTO probe.
+- **Fix**: drop core's `fails_with :clang` block, brace-initialize or add constructors per site
+  (`inreplace` in the install block), and force-include a `std::format` polyfill that avoids the
+  SDK `<format>`.
+- **Lockstep**: at 5.4.2 since 2026-12-05; the 5.3.1 fixes applied unchanged and the build found
+  no new site. Re-copy the core formula on every bump and re-apply the three changes.
 
 ## Retired Overrides
+- **ada-url** (removed at core 4.1.1, 2026-12-05): the override backported ada-url/ada@d85b80412f11
+  (missing `<vector>`, `<optional>`, `<concepts>` includes under libc++ 23) onto 4.0.0. 4.1.1
+  contains the commit; core's formula builds and tests unpatched.
+- **gnutls** (removed at core 3.8.14, 2026-12-05): the override forced
+  `__attribute__((__unused__))` for `CRAU_MAYBE_UNUSED` in `lib/crau/crau.h`, where Apple Clang
+  15 rejected C23 `[[__maybe_unused__]]` as a conflicting redeclaration. 3.8.14 restructured that
+  block; the old patch no longer applies and core's formula builds and tests unpatched.
+- **Retiring an installed override**: same-named formulas from two taps cannot coexist, and a
+  leftover older keg counts. `brew uninstall --force --ignore-dependencies <name>`, then
+  `brew install -s homebrew/core/<name>`. Dependents are broken in between (gnupg's `dirmngr`
+  loads libgnutls), so do both in one step.
 - **qtmultimedia** (removed at core 6.11.2): the override existed only to add
   `ENV.runtime_cpu_detection` so superenv would stop stripping `-march=`. homebrew-core now
   makes that call itself (citing QTBUG-113391), so the override was pure version lag — and by
