@@ -16,8 +16,8 @@
 # The configure + make + make install sequence succeeds without errors.
 # Only the test harness is affected.  The fix is to skip `make check`.
 #
-# Bumped to 2.5.24_1 (2026-10-25) in lockstep with core, which adds two
-# backports for unprotected ECDH key import (T8469). The skipped-check
+# Bumped to 2.5.24_2 (2026-12-20) in lockstep with core (2.5.24_1 added two
+# backports for unprotected ECDH key import, T8469). The skipped-check
 # reasons were re-verified against 2.5.21 only; re-check if the test suite
 # is ever re-enabled here.
 #
@@ -29,8 +29,8 @@ class Gnupg < Formula
   url "https://gnupg.org/ftp/gcrypt/gnupg/gnupg-2.5.24.tar.bz2"
   sha256 "bf149d01a2b9fcc0e4589b8ae8697d3d5c557ea48ed95a3fa55dd3b1187e6039"
   license "GPL-3.0-or-later"
-  revision 1
-  compatibility_version 2
+  revision 2
+  compatibility_version 1
 
   # GnuPG usually indicates stable releases with an even-numbered minor but
   # can declare an odd-numbered minor stable. e.g. 2.5 was stable since 2.5.16,
@@ -79,6 +79,12 @@ class Gnupg < Formula
     sha256 "0a0acd2f7f25723f3f84ec5c4ecf03b786d73ca61c48487d4d00c0559be89d66"
     type :backport
     resolves "https://dev.gnupg.org/T8469"
+  end
+
+  patch do
+    url "https://github.com/gpg/gnupg/commit/50680d54eae927e577cc2c2f17c8c3f09b4d52d8.patch?full_index=1"
+    sha256 "c792da8992bd802e2f8b28befd1e222bf4661945ea887cf8cfb92e667742f932"
+    type :backport
   end
 
   deny_network_access!
