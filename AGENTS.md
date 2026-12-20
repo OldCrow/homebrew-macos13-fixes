@@ -335,6 +335,7 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   nettle 3→4 soname bump.
 - **Fix**: skip `make check`; build/install are unaffected. Rebuild `gnutls` (core formula since
   3.8.14) against current nettle to clear the dylib mismatch.
+- **Lockstep**: at 2.5.24_2 since 2026-12-20 (core dropped one backport patch at that revision).
 
 ### python@3.15.rb
 - **Problem**: core references its sysconfig patch by a tap-relative path, which fails under the
@@ -342,6 +343,8 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   the override no longer differs there.)
 - **Fix**: fetch the patch by pinned URL. Re-copy the core formula on every bump
   (`brew cat homebrew/core/python@3.15`).
+- **Lockstep**: at 3.15.3 since 2026-12-20; the sysconfig patch is unchanged in core, so the pin
+  stays at 1cf441a.
 
 ### pydantic.rb
 - **Problem**: core (since 2.14.2) lists `python@3.14` beside `python@3.15` as a build/test
@@ -364,9 +367,9 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   (it guards the calls by C++ version instead of `SIMDUTF_ATOMIC_REF`; simdutf/simdutf#1045).
 - **Fix**: same toolchain rule as node (`fails_with :clang` build 1699, `llvm` build dep). No
   source patch: with LLVM's libc++ the benchmark compiles unpatched.
-- **Lockstep**: at 9.5.1 since 2026-12-05. That bump moved the soname `libsimdutf.37` → `.39`
-  with no revision bump of node, merve or ada-url in core, so all three were reinstalled from
-  source (see "Override soversion bump strands source-built dependents"); node takes about 85
+- **Lockstep**: at 9.6.0 since 2026-12-20. Every recent bump moved the soname (9.5.1 `.37` →
+  `.39`, 9.6.0 `.39` → `.40`) with no revision bump of node, merve or ada-url in core, so all three
+  were reinstalled from source each time (see "Override soversion bump strands source-built dependents"); node takes about 85
   minutes here.
 
 ### qtbase.rb
@@ -446,8 +449,8 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
 - **Fix**: drop core's `fails_with :clang` block, brace-initialize or add constructors per site
   (`inreplace` in the install block), and force-include a `std::format` polyfill that avoids the
   SDK `<format>`.
-- **Lockstep**: at 5.4.2 since 2026-12-05; the 5.3.1 fixes applied unchanged and the build found
-  no new site. Re-copy the core formula on every bump and re-apply the three changes.
+- **Lockstep**: at 5.5.0 since 2026-12-20; the 5.3.1 fixes still apply unchanged and the 5.5.0
+  build found no new site. Re-copy the core formula on every bump and re-apply the three changes.
 
 ## Retired Overrides
 - **ada-url** (removed at core 4.1.1, 2026-12-05): the override backported ada-url/ada@d85b80412f11
