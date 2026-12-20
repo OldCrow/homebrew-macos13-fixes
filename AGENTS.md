@@ -237,6 +237,15 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   `static_cast` int arguments into unsigned bitfields. z3 5.3.1 had eight such sites.
 - **Lambda capture of a structured binding**: C++20 (P1091R3) allows it, Clang implements it
   only from 16. Fix: copy the binding into a named local before the lambda.
+- **C++23 sources (`-std=c++23`, `std::format`)**: Apple Clang 15 spells the mode `-std=c++2b`.
+  The CLT 13 SDK hides `<format>`; Xcode 15.2's 14.2 SDK ships it as experimental, usable with
+  `depends_on xcode: :build`, `-fexperimental-library` and a 13.3 deployment target (for
+  `std::to_chars`). The `format_error` vtable lives in the static `libc++experimental.a`, so a
+  link step that does not see the flag (rustc, for C++ built by cc-rs) must add
+  `-lc++experimental` itself. Also expect `static_assert(false)` in a discarded branch (P2593,
+  Clang 17; use `sizeof(T) == 0`) and aggregate CTAD (P1816, Clang 17; add a deduction guide).
+  Prefer this to the z3-style polyfill when the code uses format specs or custom formatters
+  (see atuin.rb).
 - **SIP sandbox blocking network**: test targets that open outbound TLS connections SIGABRT
   inside the Homebrew build sandbox on macOS 13. Fix: skip `make check`.
 - **dylib soversion mismatch**: a dependency soname bump (e.g. nettle 3→4,
@@ -318,6 +327,22 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   patch to a raw URL (with `sha256`) instead of a `file` reference (see `gcc.rb`).
 
 ## Current Fixes
+
+### atuin.rb
+- **Problem**: 18.29.0 depends on the smolqlite crate (C++ built by cc-rs), which asks for
+  `-std=c++23` and uses `std::format` (95 calls, custom `std::formatter`s). Apple Clang 15 rejects
+  the flag; the CLT 13 SDK hides `<format>`. Homebrew LLVM is no shortcut: superenv still passes
+  the CLT SDK, and smolqlite detects LLVM only under `/opt/homebrew` and only with `CXX` unset.
+- **Fix**: Apple Clang against the Xcode SDK with `-fexperimental-library` and target 13.3. A
+  patched smolqlite (`resource`, staged in `vendor/smolqlite`, wired in through the workspace's
+  existing `[patch.crates-io]`) gets `c++2b`, `-lc++experimental`, three `static_assert(false)`
+  rewrites, an `Overloaded` deduction guide and a braced `RecentChunk` (P0960). The `Cargo.lock`
+  entry loses its `source`/`checksum` lines by `inreplace`; `cargo update -p` would re-resolve
+  unrelated crates (it moved `getrandom`), and `--locked` then refuses.
+- **Lockstep**: at 18.29.0 since 2026-12-20. On a bump, check the smolqlite version and checksum
+  in `Cargo.lock` against the resource. Run the syntax-only sweep (every smolqlite `.cpp` with
+  `xcrun clang++ -fsyntax-only -std=c++2b -fexperimental-library -mmacosx-version-min=13.3
+  -isysroot <Xcode SDK>`) before a full 17-minute build.
 
 ### gcc.rb
 - **Problem**: the macOS patch is referenced via a tap-relative `file:` path that Homebrew 6.x
