@@ -343,6 +343,13 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   in `Cargo.lock` against the resource. Run the syntax-only sweep (every smolqlite `.cpp` with
   `xcrun clang++ -fsyntax-only -std=c++2b -fexperimental-library -mmacosx-version-min=13.3
   -isysroot <Xcode SDK>`) before a full 17-minute build.
+- **Install**: `brew uninstall atuin` (the core keg) before the tap install; the dotfiles
+  Brewfile gates `oldcrow/macos13-fixes/atuin` on Ventura. History lives in `~/.local/share/atuin`
+  and survives the swap.
+- **Retire when**: smolqlite builds under Apple Clang 15 (a C++20 mode, or no `std::format`), atuin
+  drops it, or this machine leaves Apple Clang 15. Check `rust/build.rs` and run the sweep on the
+  crate version core's `Cargo.lock` pins. No upstream issue: the failure is the compiler's age, not
+  a bug in smolqlite.
 
 ### gcc.rb
 - **Problem**: the macOS patch is referenced via a tap-relative `file:` path that Homebrew 6.x
