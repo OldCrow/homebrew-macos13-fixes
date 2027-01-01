@@ -1,0 +1,5 @@
+# Builds, logs and worktrees stay in the tap, out of git.
+build*/
+*.log
+.DS_Store
+.claude/worktrees/
