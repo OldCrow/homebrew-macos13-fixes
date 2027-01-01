@@ -1,28 +1,21 @@
-# Patched for macOS 13 (Ventura) / Apple Clang 15 compatibility.
+# Skips `make check` on macOS 13 (Ventura), to save build time.
 #
-# gnupg 2.5.x `make check` fails on macOS 13 with two test failures:
+# homebrew-core configures with --enable-all-tests and runs `make check` on
+# every build. That runs the OpenPGP suite three times (standard, keyboxd,
+# legacy keyring). No Ventura bottle exists, so each version or revision bump
+# would repeat it here: a probe of core's formula on 2027-01-01 finished about
+# 25 of very roughly 390 OpenPGP tests in 12 minutes before it was stopped.
 #
-#   t-http-basic    — Abort trap: 6 (SIGABRT).  The HTTP test makes outbound
-#                     TLS connections that macOS 13 SIP blocks inside the
-#                     Homebrew build sandbox, causing an unconditional abort.
+# The original reason is gone. On 2.5.21, t-http-basic aborted in the build
+# sandbox and t-ldap-parse-uri could not load libhogweed.6.dylib. Both pass in
+# that probe of 2.5.24_2, as did every other test it reached; the rest of the
+# suite is untested on this platform.
 #
-#   t-ldap-parse-uri — dyld cannot load libhogweed.6.dylib.  gnutls was
-#                      compiled against nettle 3.x (libhogweed soversion 6)
-#                      but nettle 4.0 is now installed, which exports only
-#                      libhogweed.7.dylib.  gnutls must be rebuilt against
-#                      the current nettle to resolve this.  (The companion
-#                      gnutls override was retired at core 3.8.14.)
+# Keep in lockstep with homebrew-core, including revisions: `brew outdated`
+# does not show when core has moved, and core revisions can carry fixes.
 #
-# The configure + make + make install sequence succeeds without errors.
-# Only the test harness is affected.  The fix is to skip `make check`.
-#
-# Bumped to 2.5.24_2 (2026-12-20) in lockstep with core (2.5.24_1 added two
-# backports for unprotected ECDH key import, T8469). The skipped-check
-# reasons were re-verified against 2.5.21 only; re-check if the test suite
-# is ever re-enabled here.
-#
-# Remove this formula once homebrew-core ships a Ventura bottle or the
-# upstream test failures are resolved.
+# Remove this formula once the test time is acceptable, or core stops running
+# the full suite. Removing it leaves no gpg while core's formula builds.
 class Gnupg < Formula
   desc "GNU Privacy Guard (OpenPGP)"
   homepage "https://gnupg.org/"
@@ -104,8 +97,8 @@ class Gnupg < Formula
                              "--with-readline=#{formula_opt_prefix("readline")}",
                              *std_configure_args
       system "make"
-      # Skip `make check`: two tests fail on macOS 13 due to causes unrelated
-      # to gnupg itself — see the comment block at the top of this formula.
+      # Skip `make check` to save hours of build time; see the comment block
+      # at the top of this formula.
       system "make", "install"
     end
 
