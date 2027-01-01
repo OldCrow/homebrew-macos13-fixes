@@ -245,7 +245,14 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   `-lc++experimental` itself. Also expect `static_assert(false)` in a discarded branch (P2593,
   Clang 17; use `sizeof(T) == 0`) and aggregate CTAD (P1816, Clang 17; add a deduction guide).
   Prefer this to the z3-style polyfill when the code uses format specs or custom formatters
-  (see atuin.rb).
+  (see atuin.rb as of commit dbea55a; 18.30.1 no longer needs it).
+- **Undefined `MAC_OS_VERSION_*` in a version guard**: an SDK older than the named release does not
+  define the macro, `#if` reads it as 0, and the guard turns on exactly the API it should exclude.
+  Fix: backport a comparison with the literal (boost.rb), define the macro on the command line
+  (`CGO_CFLAGS` for cgo), or build without the code when a tag allows it (chezmoi.rb).
+- **Leading requires-clause on a lambda** (`[]<typename T> requires C<T> (T x) {...}`): Clang 15 takes
+  the parameter list for part of the constraint, parenthesized or not. Fix: move the clause after
+  the trailing return type (see atuin.rb).
 - **SIP sandbox blocking network**: test targets that open outbound TLS connections SIGABRT
   inside the Homebrew build sandbox on macOS 13. Fix: skip `make check`.
 - **dylib soversion mismatch**: a dependency soname bump (e.g. nettle 3→4,
@@ -325,31 +332,59 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   JSON API by default, where the formula object has no `tap.path`, so a `patch do ... file "..."`
   reference raises `ArgumentError: Patch file must be within the formula repository`. Fix: pin the
   patch to a raw URL (with `sha256`) instead of a `file` reference (see `gcc.rb`).
+  Homebrew 7.0.25 resolves these references, so new overrides should not need this.
 
 ## Current Fixes
 
 ### atuin.rb
-- **Problem**: 18.29.0 depends on the smolqlite crate (C++ built by cc-rs), which asks for
-  `-std=c++23` and uses `std::format` (95 calls, custom `std::formatter`s). Apple Clang 15 rejects
-  the flag; the CLT 13 SDK hides `<format>`. Homebrew LLVM is no shortcut: superenv still passes
-  the CLT SDK, and smolqlite detects LLVM only under `/opt/homebrew` and only with `CXX` unset.
-- **Fix**: Apple Clang against the Xcode SDK with `-fexperimental-library` and target 13.3. A
-  patched smolqlite (`resource`, staged in `vendor/smolqlite`, wired in through the workspace's
-  existing `[patch.crates-io]`) gets `c++2b`, `-lc++experimental`, three `static_assert(false)`
-  rewrites, an `Overloaded` deduction guide and a braced `RecentChunk` (P0960). The `Cargo.lock`
-  entry loses its `source`/`checksum` lines by `inreplace`; `cargo update -p` would re-resolve
-  unrelated crates (it moved `getrandom`), and `--locked` then refuses.
-- **Lockstep**: at 18.29.0 since 2026-12-20. On a bump, check the smolqlite version and checksum
-  in `Cargo.lock` against the resource. Run the syntax-only sweep (every smolqlite `.cpp` with
-  `xcrun clang++ -fsyntax-only -std=c++2b -fexperimental-library -mmacosx-version-min=13.3
-  -isysroot <Xcode SDK>`) before a full 17-minute build.
-- **Install**: `brew uninstall atuin` (the core keg) before the tap install; the dotfiles
+- **Problem**: the smolqlite crate (C++ built by cc-rs) asks for `-std=c++23`. Apple Clang 15 rejects
+  the flag, the CLT 13 SDK lacks library features it uses (`std::views::split`, `string_view`
+  `<=>`), and the code needs P2593, P1816, P0960 and a leading requires-clause on a lambda, which
+  Clang 15 misparses. Homebrew LLVM is no shortcut: superenv still passes the CLT SDK, and
+  smolqlite detects LLVM only under `/opt/homebrew` and only with `CXX` unset.
+- **Fix**: Apple Clang against the Xcode SDK, target 13.3. A patched smolqlite (`resource`, staged in
+  `vendor/smolqlite`, wired in through the workspace's existing `[patch.crates-io]`) gets `c++2b`,
+  three `static_assert(false)` rewrites, an `Overloaded` deduction guide, a braced `RecentChunk` and
+  a trailing requires-clause. The `Cargo.lock` entry loses its `source`/`checksum` lines by
+  `inreplace`; `cargo update -p` would re-resolve unrelated crates (it moved `getrandom`), and
+  `--locked` then refuses.
+- **Lockstep**: at 18.30.1 since 2027-01-01. smolqlite 0.1.3 replaced `std::format` with a vendored
+  fmt, which retired `-fexperimental-library` and `-lc++experimental`. On a bump, check the
+  smolqlite version and checksum in `Cargo.lock` against the resource. Run the syntax-only sweep
+  (every smolqlite `.cpp` plus `third_party/fmt/src/format.cc` with `xcrun clang++ -fsyntax-only
+  -std=c++2b -mmacosx-version-min=13.3 -isysroot <Xcode SDK>`) before a full build.
+- **Install**: `brew uninstall atuin` (the core keg) before the first tap install; the dotfiles
   Brewfile gates `oldcrow/macos13-fixes/atuin` on Ventura. History lives in `~/.local/share/atuin`
   and survives the swap.
-- **Retire when**: smolqlite builds under Apple Clang 15 (a C++20 mode, or no `std::format`), atuin
-  drops it, or this machine leaves Apple Clang 15. Check `rust/build.rs` and run the sweep on the
-  crate version core's `Cargo.lock` pins. No upstream issue: the failure is the compiler's age, not
-  a bug in smolqlite.
+- **Retire when**: smolqlite builds under Apple Clang 15, atuin drops it, or this machine leaves Apple
+  Clang 15. Check `rust/build.rs` and run the sweep on the crate version core's `Cargo.lock` pins.
+  No upstream issue: the failure is the compiler's age, not a bug in smolqlite.
+
+### boost.rb
+- **Problem**: Fiber 1.93.0 guards its futex with `>= MAC_OS_VERSION_14_4`, undefined in the macOS 13
+  SDK and so read as 0. All Fiber sources then include `os/os_sync_wait_on_address.h` (14.4 SDK).
+- **Fix**: backport boostorg/fiber@a9186d0546 (2026-12-28), applied with `-p2` because the release
+  tarball has no `include/` level. No other library in the 1.93.0 tarball uses such a guard.
+- **Reading the log**: b2 continues past failures; search for `...failed`. `No best alternative for
+  boost_graph_parallel` appears in good builds too (mpi is disabled).
+- **Lockstep**: at 1.93.0 since 2027-01-01. Installing it means removing the core kegs first (`brew
+  uninstall --force --ignore-dependencies boost`); `source-highlight` and `asciidoc` depend on it.
+- **Retire when**: core moves past 1.93.0 to a release containing the commit, or backports it.
+
+### chezmoi.rb
+- **Problem**: 2.75.1 depends on `kbinani/screenshot`, whose `darwin.go` picks ScreenCaptureKit when
+  `__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__ > MAC_OS_VERSION_14_4`. The macOS 13 SDK does not
+  define `MAC_OS_VERSION_14_4`, the preprocessor reads it as 0, and the build stops at `use of
+  undeclared identifier 'SCScreenshotManager'`.
+- **Fix**: build with `-tags noscreenshot`, which gopass provides (gopasspw/gopass#3442, in the
+  pinned 1.18.3). The module comes in only through gopass's `pkg/otp` screen capture, which chezmoi
+  never calls. Defining the macro in `CGO_CFLAGS` also works, for code without such a tag.
+- **Lockstep**: at 2.75.1 since 2027-01-01. Re-copy the core formula on every bump and re-add the
+  tag. `brew uninstall chezmoi` (the core keg) before the first tap install.
+- **Retire when**: chezmoi sets the tag or drops the module, or the module's guard is fixed. Do not
+  count on the last: its PR 38 had the fix and was closed unmerged (2026-09-22).
+- **Upstream**: do not draft a chezmoi issue or PR. Its code of conduct bans contributors for any
+  LLM-generated content.
 
 ### gcc.rb
 - **Problem**: the macOS patch is referenced via a tap-relative `file:` path that Homebrew 6.x
@@ -360,14 +395,20 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   formula; `r` calls `Formula["gcc"].prefix.realpath` after its build and raised
   `Errno::ENOENT ... /usr/local/Cellar/gcc/16.2.0` while the tap keg was still 16.1.0
   (2026-10-15). A version lag here breaks dependents at install time, not at build time.
+- **Ready to retire (checked 2027-01-01, Homebrew 7.0.25)**: `brew unpack --patch homebrew/core/gcc`
+  loads the formula from the API and applies `Patches/gcc/gcc-16.2.0.diff`, and the formulas are
+  otherwise identical. Retire at the next core bump, which rebuilds gcc anyway.
 
 ### gnupg.rb
-- **Problem**: `make check` fails on macOS 13 — `t-http-basic` SIGABRTs under the SIP sandbox
-  (blocked outbound TLS) and `t-ldap-parse-uri` cannot load `libhogweed.6.dylib` after the
-  nettle 3→4 soname bump.
-- **Fix**: skip `make check`; build/install are unaffected. Rebuild `gnutls` (core formula since
-  3.8.14) against current nettle to clear the dylib mismatch.
-- **Lockstep**: at 2.5.24_2 since 2026-12-20 (core dropped one backport patch at that revision).
+- **Problem**: build time. Core runs `make check` with `--enable-all-tests`, three passes of the
+  OpenPGP suite, on every from-source build. The two failures that started this override
+  (`t-http-basic`, `t-ldap-parse-uri`) pass since 2.5.24_2 with `gnutls` rebuilt (probe of core's
+  formula, 2027-01-01, stopped after about 25 of very roughly 390 OpenPGP tests, no failure).
+- **Fix**: skip `make check`. Kept by choice for speed (2027-01-01), not because core fails.
+- **Lockstep**: at 2.5.24_2 since 2026-12-20. Check core regularly, revisions included: they can
+  carry security fixes and `brew outdated` does not show them.
+- **Retire when**: the test time is acceptable. Same-named kegs cannot coexist, so there is no `gpg`
+  (and no signing) while core's formula builds and tests.
 
 ### python@3.15.rb
 - **Problem**: core references its sysconfig patch by a tap-relative path, which fails under the
@@ -377,6 +418,9 @@ macOS Sequoia 15 and earlier, `brew doctor` suggests MacPorts as the fallback.
   (`brew cat homebrew/core/python@3.15`).
 - **Lockstep**: at 3.15.3 since 2026-12-20; the sysconfig patch is unchanged in core, so the pin
   stays at 1cf441a.
+- **Ready to retire (checked 2027-01-01, Homebrew 7.0.25)**: `brew unpack --patch
+  homebrew/core/python@3.15` applies the `file` patch under the API, and the formulas are otherwise
+  identical. Retire at the next core bump, together with the Brewfile entry.
 
 ### pydantic.rb
 - **Problem**: core (since 2.14.2) lists `python@3.14` beside `python@3.15` as a build/test
